@@ -1,0 +1,62 @@
+# BFF Mobile unifie (HRM + Paie + Administration + Invitations), deploye sur serveur
+# derriere Traefik. L'APK Android ne porte jamais KSM_CLIENT_ID / KSM_API_KEY : il envoie
+# uniquement un jeton Bearer compact a ce BFF via HTTPS.
+
+services:
+  mobile-bff:
+    image: "${APP_IMAGE:?APP_IMAGE requis, ecrit par le pipeline de deploiement}"
+    container_name: mobile-bff
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "4000"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/health >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${RESEAU_PARTAGE:-yowyob}"
+      - "traefik.http.routers.mobile-bff.rule=Host(`${DOMAINE:?DOMAINE requis dans le .env}`)"
+      - "traefik.http.routers.mobile-bff.entrypoints=websecure"
+      - "traefik.http.routers.mobile-bff.tls=true"
+      - "traefik.http.routers.mobile-bff.tls.certresolver=letsencrypt"
+      - "traefik.http.services.mobile-bff.loadbalancer.server.port=4000"
+    networks:
+      - interne
+      - partage
+
+  redis:
+    image: redis:8.6.2-alpine
+    pull_policy: if_not_present
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - mobile-bff-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - interne
+
+volumes:
+  mobile-bff-redis-data:
+
+networks:
+  interne:
+    name: mobile-bff-net
+  partage:
+    external: true
+    name: ${RESEAU_PARTAGE:-yowyob}
