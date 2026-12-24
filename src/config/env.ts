@@ -20,14 +20,17 @@ const envSchema = z.object({
 export type BffEnv = z.infer<typeof envSchema>;
 
 export function parseBffEnv(raw: Record<string, string | undefined>): BffEnv {
+  // Les noms KERNEL_* de la plateforme priment ; KSM_* reste lu (le .env du serveur les utilise).
+  // L'identifiant et la cle forment une paire : ils viennent toujours du meme jeu de noms.
+  const platformKey = Boolean(raw.KERNEL_API_KEY);
   const parsed = envSchema.safeParse({
     NODE_ENV: raw.NODE_ENV || undefined,
     HOST: raw.HOST || undefined,
     PORT: raw.PORT || undefined,
     CORS_ALLOWED_ORIGINS: raw.CORS_ALLOWED_ORIGINS || undefined,
-    KSM_BASE_URL: raw.KSM_BASE_URL || undefined,
-    KSM_CLIENT_ID: raw.KSM_CLIENT_ID,
-    KSM_API_KEY: raw.KSM_API_KEY,
+    KSM_BASE_URL: raw.KERNEL_BASE_URL || raw.KSM_BASE_URL || undefined,
+    KSM_CLIENT_ID: platformKey ? raw.KERNEL_CLIENT_ID : raw.KSM_CLIENT_ID,
+    KSM_API_KEY: platformKey ? raw.KERNEL_API_KEY : raw.KSM_API_KEY,
     REDIS_HOST: raw.REDIS_HOST || undefined,
     REDIS_PORT: raw.REDIS_PORT || undefined,
     REDIS_PASSWORD: raw.REDIS_PASSWORD || undefined,

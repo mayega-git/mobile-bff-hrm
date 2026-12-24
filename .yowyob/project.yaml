@@ -1,0 +1,48 @@
+project:
+  name: mobile-bff-hrm
+  type: mobile-expo
+  architecture: feature-sliced
+  standardVersion: 0.1.0
+  blueprint: mobile-expo
+  blueprintVersion: 0.1.0
+  repository:
+    organization: yowyob
+    branch: main
+
+runtime:
+  language: typescript
+  node: 22
+  framework: expo
+  buildTool: npm
+
+stack:
+  ui: expo-router
+  state: tanstack-query
+  styling: yowyob-theme
+  deployment: eas
+
+infrastructure:
+  network: yowyob
+  capabilities:
+    postgresql: disabled
+    redis: disabled
+    kafka: disabled
+    elasticsearch: disabled
+    minio: disabled
+deployment:
+  mode: docker-compose
+  domain: demo.yowyob.com
+  pathPrefix: /demo-api
+
+kernel:
+  enabled: true
+  baseUrl: https://kernel-core.yowyob.com
+  tenantId: 11111111-1111-1111-1111-111111111111
+  clientId: mobile-bff-hrm
+  consumedServices:
+    - HRM
+    - PAYROLL
+    - AUTH
+    - ORGANIZATION
+    - FILE
+    - ADMINISTRATION

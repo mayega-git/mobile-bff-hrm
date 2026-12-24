@@ -78,16 +78,3 @@ export function readOnlyPermissions(
     return !code.startsWith('hrm:') || code.endsWith(':read');
   });
 }
-
-/** On business routes the system administrator may only send reads, and never to the medical module. */
-export function refusedToSystemAdmin(
-  roles: readonly string[] | undefined | null,
-  method: string,
-  url: string,
-): boolean {
-  if (!isSystemAdmin(roles)) return false;
-  const path = url.split('?')[0] ?? url;
-  // Their own password stays theirs to change.
-  if (!/^\/api\/(hrm|payroll)\//.test(path) || path.startsWith('/api/payroll/account/')) return false;
-  return (method !== 'GET' && method !== 'HEAD') || path.includes('/medical');
-}

@@ -1,0 +1,25 @@
+lock:
+  generatedAt: 2026-12-24T06:43:19.499Z
+  initializrVersion: 4.3.0
+  templates:
+    mobile-expo: 0.1.0
+  generatedFiles:
+    - README.md
+    - package.json
+    - app.json
+    - eas.json
+    - .env.example
+    - .github/workflows/ci.yml
+    - .yowyob/project.yaml
+    - .yowyob/lock.yaml
+    - .yowyob/features.json
+    - FEATURES.md
+    - src/kernel/generated/hrmClient.ts
+    - src/kernel/generated/payrollClient.ts
+    - src/kernel/generated/authClient.ts
+    - src/kernel/generated/organizationClient.ts
+    - src/kernel/generated/fileClient.ts
+    - src/kernel/generated/administrationClient.ts
+    - src/kernel/generated/index.ts
+    - API_USAGE.md
+    - .yowyob/infrastructure.yaml

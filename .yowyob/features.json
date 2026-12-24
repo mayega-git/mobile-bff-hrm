@@ -1,0 +1,35 @@
+{
+  "engineVersion": "0.1.0",
+  "generatedAt": "2026-12-24T06:43:19.495Z",
+  "selected": [
+    {
+      "name": "expo",
+      "category": "custom",
+      "env": [],
+      "files": []
+    },
+    {
+      "name": "kernel-client",
+      "category": "kernel",
+      "env": [
+        "KERNEL_BASE_URL",
+        "KERNEL_CLIENT_ID",
+        "KERNEL_API_KEY",
+        "KERNEL_TENANT_ID"
+      ],
+      "files": [
+        "API_USAGE.md"
+      ]
+    },
+    {
+      "name": "secure-storage",
+      "category": "custom",
+      "env": [],
+      "files": []
+    }
+  ],
+  "unsupported": [
+    "expo",
+    "secure-storage"
+  ]
+}

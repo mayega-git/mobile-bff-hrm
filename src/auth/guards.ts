@@ -3,7 +3,6 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { BffEnv } from '../config/env.js';
 import type { KsmClient, KsmSessionContext } from '../ksm/client.js';
 import { apiFail } from '../lib/errors.js';
-import { refusedToSystemAdmin } from '../lib/roles.js';
 import { hashToken, type SessionStore, type StoredMobileSession } from './session-store.js';
 
 const ADMINISTRATION_SUPERSETS = ['tenant:admin', 'iam:admin', 'system:admin'];
@@ -107,11 +106,6 @@ export async function authenticateRequest(
   const session = await deps.store.getByAccessToken(token);
   if (!session) {
     await reply.status(401).send(apiFail(401, 'UNAUTHORIZED', 'Session expired or revoked.'));
-    return null;
-  }
-
-  if (refusedToSystemAdmin(session.user.roles, request.method, request.url)) {
-    await reply.status(403).send(apiFail(403, 'FORBIDDEN', 'Accès en lecture seule, hors module médical.'));
     return null;
   }
 
