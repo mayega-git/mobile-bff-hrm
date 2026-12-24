@@ -38,12 +38,16 @@ const publicUrl = (config: YowAuthSsoConfig, path: string) => new URL(`..${path}
 
 export function registerSsoRoutes(app: FastifyInstance, deps: BffDeps) {
   const production = deps.env.NODE_ENV === 'production';
-  // Seules les adresses de l'application peuvent recevoir le code (Expo Go et navigateur hors production).
+  // Seules les adresses de l'application peuvent recevoir le code. Hors production : Expo Go et navigateur.
+  // SSO_ALLOW_EXPO_GO ouvre aussi Expo Go en production : n'importe quel projet Expo pourrait alors
+  // recevoir une connexion, à réserver aux comptes d'essai.
+  const expoGo = !production || deps.env.SSO_ALLOW_EXPO_GO === 'true';
   const isAppAddress = (value: string) => {
     try {
       const url = new URL(value);
       if (APP_SCHEMES.includes(url.protocol)) return true;
-      return !production && (url.protocol === 'exp:' || (url.protocol === 'http:' && url.hostname === 'localhost'));
+      if (url.protocol === 'exp:') return expoGo;
+      return !production && url.protocol === 'http:' && url.hostname === 'localhost';
     } catch {
       return false;
     }

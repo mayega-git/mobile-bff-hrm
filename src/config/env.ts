@@ -17,6 +17,8 @@ const envSchema = z.object({
   // Connexion par le portail Yowyob : les deux ou aucune.
   YOWAUTH_URL: z.string().url().optional(),
   YOWAUTH_REDIRECT_URI: z.string().url().optional(),
+  // Essais avec Expo Go uniquement : accepte le retour vers une adresse exp://, même en production.
+  SSO_ALLOW_EXPO_GO: z.enum(['true', 'false']).default('false'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
@@ -42,6 +44,7 @@ export function parseBffEnv(raw: Record<string, string | undefined>): BffEnv {
     REFRESH_TOKEN_TTL_SECONDS: raw.REFRESH_TOKEN_TTL_SECONDS || undefined,
     YOWAUTH_URL: raw.YOWAUTH_URL || undefined,
     YOWAUTH_REDIRECT_URI: raw.YOWAUTH_REDIRECT_URI || undefined,
+    SSO_ALLOW_EXPO_GO: raw.SSO_ALLOW_EXPO_GO || undefined,
     LOG_LEVEL: raw.LOG_LEVEL || undefined,
   });
   if (!parsed.success) {

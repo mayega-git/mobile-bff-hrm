@@ -13,6 +13,11 @@ services:
       NODE_ENV: production
       HOST: "0.0.0.0"
       PORT: "4000"
+      # Connexion par le portail Yowyob (le .env du serveur peut remplacer ces valeurs).
+      YOWAUTH_URL: "${YOWAUTH_URL-https://auth-dev.yowyob.com}"
+      YOWAUTH_REDIRECT_URI: "${YOWAUTH_REDIRECT_URI-https://hrm.yowyob.com/hrm-api/auth/callback}"
+      # "true" seulement pendant des essais avec Expo Go et des comptes d'essai.
+      SSO_ALLOW_EXPO_GO: "${SSO_ALLOW_EXPO_GO-false}"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
     depends_on:

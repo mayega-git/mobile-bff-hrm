@@ -7,7 +7,7 @@ import { parseBffEnv } from '../src/config/env.js';
 const jwt = `h.${Buffer.from(JSON.stringify({ permissions: ['hrm:leave:read'] })).toString('base64url')}.s`;
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
-function build(sso = true, redirect = 'http://localhost:4000/auth/callback') {
+function build(sso = true, redirect = 'http://localhost:4000/auth/callback', extra: Record<string, string> = {}) {
   const fetchImpl = vi.fn(async (input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.endsWith('/oauth2/token')) {
@@ -18,6 +18,7 @@ function build(sso = true, redirect = 'http://localhost:4000/auth/callback') {
   vi.stubGlobal('fetch', fetchImpl);
   const env = parseBffEnv({
     NODE_ENV: 'test',
+    ...extra,
     KSM_BASE_URL: 'http://ksm.internal:8080',
     KSM_CLIENT_ID: 'client',
     KSM_API_KEY: 'key',
@@ -89,5 +90,16 @@ describe('portal login for the mobile app', () => {
     const started = await app.inject({ method: 'GET', url: `/api/auth/sso/start${url.search}` });
     expect(String(started.headers['set-cookie'])).toContain('Path=/hrm-api/auth/callback;');
     await app.close();
+  });
+
+  it('accepts Expo Go in production only when the setting is on', async () => {
+    const prepare = async (extra: Record<string, string>) => {
+      const app = build(true, 'https://hrm.example.com/hrm-api/auth/callback', { NODE_ENV: 'production', ...extra });
+      const response = await app.inject({ method: 'POST', url: '/api/auth/sso/prepare', payload: { appRedirect: 'exp://192.168.1.2:8081/--/sso' } });
+      await app.close();
+      return response.statusCode;
+    };
+    expect(await prepare({})).toBe(400);
+    expect(await prepare({ SSO_ALLOW_EXPO_GO: 'true' })).toBe(200);
   });
 });
