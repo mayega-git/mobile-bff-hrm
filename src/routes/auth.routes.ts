@@ -8,6 +8,7 @@ import {
   type BffDeps,
 } from '../auth/guards.js';
 import { apiFail, apiOk, BffHttpError } from '../lib/errors.js';
+import { readOnlyPermissions } from '../lib/roles.js';
 
 type KsmUserOrg = {
   organizationId: string;
@@ -115,7 +116,7 @@ async function finalizeSession(
         tenantId,
         email: login.email,
         fullName: login.username || login.email,
-        permissions,
+        permissions: readOnlyPermissions(roleCodes, permissions),
         roles: roleCodes,
       },
       workspace: orgId

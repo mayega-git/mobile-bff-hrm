@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { authenticateRequest, requirePermission, type BffDeps } from '../auth/guards.js';
 import { apiFail, apiOk } from '../lib/errors.js';
+import { describeAuditEntry, roleName, type AuditSource } from '../lib/audit-labels.js';
 import {
   checkRoleCumulation,
   isExclusiveFunctionCode,
@@ -256,15 +257,6 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
     return apiOk(results);
   });
 
-  app.post('/api/admin/management-accounts/:userId/reset-password', async (request, reply) => {
-    const session = await requirePermission(request, reply, deps, 'tenant:admin');
-    if (!session) return;
-    const { userId } = request.params as { userId: string };
-    return apiOk(
-      await deps.ksm.call(`/api/auth/users/${encodeURIComponent(userId)}/reset-password`, { method: 'POST' }, session),
-    );
-  });
-
   app.get('/api/admin/role-assignments', async (request, reply) => {
     const session = await requirePermission(
       request,
@@ -412,7 +404,16 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
     const session = await requirePermission(request, reply, deps, 'administration:audit:read');
     if (!session) return;
     const qs = new URLSearchParams(request.query as Record<string, string>).toString();
-    return apiOk(await deps.ksm.call(`/api/administration/audit${qs ? `?${qs}` : ''}`, {}, session));
+    const [entries, users, roles] = await Promise.all([
+      deps.ksm.call<AuditSource[]>(`/api/administration/audit${qs ? `?${qs}` : ''}`, {}, session),
+      deps.ksm.call<AdminUser[]>('/api/administration/users', {}, session).catch(() => []),
+      deps.ksm.call<AdminRole[]>('/api/administration/roles', {}, session).catch(() => []),
+    ]);
+    const names = {
+      users: new Map(users.map((user) => [user.id, user.email || user.username || 'Compte sans adresse'])),
+      roles: new Map(roles.map((role) => [role.id, roleName(role.code, role.name)])),
+    };
+    return apiOk(entries.map((entry) => ({ ...entry, ...describeAuditEntry(entry, names) })));
   });
 
   app.get('/api/admin/organization', async (request, reply) => {
