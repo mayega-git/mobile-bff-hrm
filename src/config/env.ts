@@ -14,6 +14,9 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(32),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(2592000).default(1209600),
+  // Connexion par le portail Yowyob : les deux ou aucune.
+  YOWAUTH_URL: z.string().url().optional(),
+  YOWAUTH_REDIRECT_URI: z.string().url().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
@@ -37,6 +40,8 @@ export function parseBffEnv(raw: Record<string, string | undefined>): BffEnv {
     SESSION_SECRET: raw.SESSION_SECRET,
     ACCESS_TOKEN_TTL_SECONDS: raw.ACCESS_TOKEN_TTL_SECONDS || undefined,
     REFRESH_TOKEN_TTL_SECONDS: raw.REFRESH_TOKEN_TTL_SECONDS || undefined,
+    YOWAUTH_URL: raw.YOWAUTH_URL || undefined,
+    YOWAUTH_REDIRECT_URI: raw.YOWAUTH_REDIRECT_URI || undefined,
     LOG_LEVEL: raw.LOG_LEVEL || undefined,
   });
   if (!parsed.success) {

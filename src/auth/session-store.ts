@@ -70,6 +70,9 @@ export interface SessionStore {
   savePendingMfa(state: PendingMfaState, ttlSeconds: number): Promise<string>;
   getPendingMfa(challengeId: string): Promise<PendingMfaState | null>;
   clearPendingMfa(challengeId: string): Promise<void>;
+  /** Valeur courte, lue une seule fois. */
+  saveOnce(key: string, value: string, ttlSeconds: number): Promise<void>;
+  takeOnce(key: string): Promise<string | null>;
   withRefreshLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T>;
   ping(): Promise<boolean>;
 }
@@ -188,6 +191,14 @@ export class RedisSessionStore implements SessionStore {
     await this.redis.del(`${MFA_PREFIX}${challengeId}`);
   }
 
+  async saveOnce(key: string, value: string, ttlSeconds: number): Promise<void> {
+    await this.redis.set(`hrm:mob:once:${key}`, value, 'EX', ttlSeconds);
+  }
+
+  async takeOnce(key: string): Promise<string | null> {
+    return this.redis.getdel(`hrm:mob:once:${key}`);
+  }
+
   async withRefreshLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
     const lockKey = `${LOCK_PREFIX}${sessionId}`;
     const lockVal = randomUUID();
@@ -301,6 +312,18 @@ export class MemorySessionStore implements SessionStore {
 
   async clearPendingMfa(challengeId: string) {
     this.mfa.delete(challengeId);
+  }
+
+  private readonly once = new Map<string, { value: string; until: number }>();
+
+  async saveOnce(key: string, value: string, ttlSeconds: number): Promise<void> {
+    this.once.set(key, { value, until: Date.now() + ttlSeconds * 1000 });
+  }
+
+  async takeOnce(key: string): Promise<string | null> {
+    const entry = this.once.get(key);
+    this.once.delete(key);
+    return entry && entry.until > Date.now() ? entry.value : null;
   }
 
   async withRefreshLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {

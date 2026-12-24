@@ -78,7 +78,7 @@ function readJwtClaims(token: string): Record<string, unknown> {
   }
 }
 
-async function finalizeSession(
+export async function finalizeSession(
   contextual: KsmContextualLogin,
   deps: BffDeps,
   opts: { origin: 'login' | 'select'; clientOrgId?: string },
