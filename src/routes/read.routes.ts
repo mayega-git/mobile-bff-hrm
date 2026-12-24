@@ -26,6 +26,9 @@ interface ReadRoute {
   upstream: (session: BffSession, query: Query) => string;
 }
 
+/** Review periods are quarters, as on the web (`2026-Q4`). */
+const currentQuarter = (now = new Date()) => `${now.getFullYear()}-Q${Math.floor(now.getMonth() / 3) + 1}`;
+
 const READ_ROUTES: readonly ReadRoute[] = [
   { path: '/api/hrm/skills', permissions: 'hrm:skill:read', upstream: () => '/api/v1/hrm/skills' },
   { path: '/api/hrm/job-offers', permissions: 'hrm:recruitment:read', upstream: (s, q) => orgPath('/api/v1/hrm/job-offers', s, q) },
@@ -38,7 +41,7 @@ const READ_ROUTES: readonly ReadRoute[] = [
   {
     path: '/api/hrm/reviews',
     permissions: 'hrm:review:read',
-    upstream: (s, q) => orgPath('/api/v1/hrm/reviews', s, { periode: String(new Date().getFullYear()), ...q }),
+    upstream: (s, q) => orgPath('/api/v1/hrm/reviews', s, { periode: currentQuarter(), ...q }),
   },
   { path: '/api/hrm/declarations', permissions: 'hrm:declaration:read', upstream: (s, q) => orgPath('/api/v1/hrm/declarations', s, q, 'orgId') },
   { path: '/api/hrm/kpi', permissions: 'hrm:kpi:read', upstream: (s, q) => orgPath('/api/v1/hrm/kpi', s, q, 'orgId') },

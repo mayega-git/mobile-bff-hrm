@@ -5,6 +5,7 @@ import { ALLOWED_INVITE_BUSINESS_ROLES } from '../lib/roles.js';
 export type EmployeeInviteInput = {
   requestId?: string;
   agencyId?: string | null;
+  managerId?: string | null;
   firstName: string;
   lastName: string;
   email: string;
@@ -81,13 +82,15 @@ export async function initiateEmployeeInvitationRequest(
   }
   const normalizedRole = normalizeBusinessRole(input.requestedRoleCode);
 
-  const request = await ksm.call(
+  const managerId = input.managerId?.trim();
+  const request = await ksm.call<{ status?: string }>(
     '/api/v1/hrm/employee-invitation-requests',
     {
       method: 'POST',
       idempotencyKey,
       body: {
         agencyId: input.agencyId ?? session.workspace?.agencyId ?? null,
+        ...(managerId ? { managerId } : {}),
         email: input.email.trim(),
         firstName: input.firstName.trim(),
         lastName: input.lastName.trim(),
@@ -110,6 +113,14 @@ export async function initiateEmployeeInvitationRequest(
     },
     session,
   );
+
+  if (request?.status === 'ACCOUNT_NOT_FOUND') {
+    throw new BffHttpError({
+      status: 409,
+      errorCode: 'ACCOUNT_NOT_FOUND',
+      message: `Aucun compte n’existe pour ${input.email.trim().toLowerCase()}. La personne doit d’abord créer son compte.`,
+    });
+  }
 
   return { mode: 'PENDING_ADMIN_VALIDATION' as const, request };
 }

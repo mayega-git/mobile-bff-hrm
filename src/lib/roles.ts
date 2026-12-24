@@ -63,18 +63,33 @@ export function checkRoleCumulation(
 
 /** The system administrator consults the HRM and payroll modules without changing any of them. */
 export function isSystemAdmin(roles: readonly string[] | undefined | null): boolean {
-  return (roles ?? []).some((role) => role.split('#')[0] === 'SUPER_ADMIN');
+  return (roles ?? []).some((role) => {
+    const code = role.split('#')[0];
+    return code === 'SUPER_ADMIN' || code === 'OWNER';
+  });
 }
 
 /** The system administrator keeps HRM reading rights only, and none on the medical module. */
 export function readOnlyPermissions(
   roles: readonly string[] | undefined | null,
   permissions: readonly string[],
+  rolePermissions: readonly string[] = [],
 ): string[] {
   if (!isSystemAdmin(roles)) return [...permissions];
+  const bare = (permission: string) => permission.split('#')[0] ?? permission;
+  const writable = new Set(rolePermissions.map(bare));
+  const doctor = writableRoleCodes(roles).includes('OCCUPATIONAL_DOCTOR');
   return permissions.filter((permission) => {
-    const code = permission.split('#')[0] ?? permission;
-    if (code.startsWith('hrm:medical:')) return false;
-    return !code.startsWith('hrm:') || code.endsWith(':read');
+    const code = bare(permission);
+    if (code.startsWith('hrm:medical:') && !doctor) return false;
+    return !code.startsWith('hrm:') || code.endsWith(':read') || writable.has(code);
   });
+}
+
+/** Rôles dont l'administrateur système garde les droits d'écriture : employé et fonctions qu'il s'est données. */
+export function writableRoleCodes(roles: readonly string[] | undefined | null): string[] {
+  const held = (roles ?? [])
+    .map((role) => role.split('#')[0] ?? role)
+    .filter((code) => (MANAGEMENT_FUNCTION_CODES as readonly string[]).includes(code));
+  return ['EMPLOYEE', ...held];
 }

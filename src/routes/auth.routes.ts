@@ -8,7 +8,7 @@ import {
   type BffDeps,
 } from '../auth/guards.js';
 import { apiFail, apiOk, BffHttpError } from '../lib/errors.js';
-import { readOnlyPermissions } from '../lib/roles.js';
+import { isSystemAdmin, readOnlyPermissions, writableRoleCodes } from '../lib/roles.js';
 
 type KsmUserOrg = {
   organizationId: string;
@@ -105,6 +105,19 @@ async function finalizeSession(
   const ksmExpiresIn = login.expiresInSeconds ?? 900;
   const ksmExpiresAt = Math.floor(Date.now() / 1000) + ksmExpiresIn;
 
+  // Administrateur système : consultation seule, sauf les rôles qu'il s'est donnés.
+  let rolePermissions: string[] = [];
+  if (isSystemAdmin(roleCodes)) {
+    const wanted = writableRoleCodes(roleCodes);
+    const roles = await deps.ksm
+      .call<{ code: string; permissions?: string[] }[]>(
+        '/api/administration/roles',
+        { headers: { Authorization: `Bearer ${login.accessToken}`, 'X-Tenant-Id': tenantId, ...(orgId ? { 'X-Organization-Id': orgId } : {}) } },
+      )
+      .catch(() => []);
+    rolePermissions = roles.filter((role) => wanted.includes(role.code)).flatMap((role) => role.permissions ?? []);
+  }
+
   const { session, tokens } = await deps.store.createSession(
     {
       ksmAccessToken: login.accessToken,
@@ -116,7 +129,7 @@ async function finalizeSession(
         tenantId,
         email: login.email,
         fullName: login.username || login.email,
-        permissions: readOnlyPermissions(roleCodes, permissions),
+        permissions: readOnlyPermissions(roleCodes, permissions, rolePermissions),
         roles: roleCodes,
       },
       workspace: orgId

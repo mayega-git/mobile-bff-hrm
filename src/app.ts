@@ -10,6 +10,9 @@ import { KsmClient } from './ksm/client.js';
 import { apiFail, BffHttpError } from './lib/errors.js';
 import { registerAuthRoutes } from './routes/auth.routes.js';
 import { registerFilesRoutes } from './routes/files.routes.js';
+import { registerHrRoutes } from './routes/hr.routes.js';
+import { registerHrDirectorRoutes } from './routes/hr-director.routes.js';
+import { registerLot4Routes } from './routes/lot4.routes.js';
 import { registerHrmAndPayrollRoutes } from './routes/hrm-payroll.routes.js';
 import { registerInvitationsAndAdminRoutes } from './routes/invitations-admin.routes.js';
 
@@ -86,6 +89,9 @@ export function buildMobileBffApp(opts: BuildAppOptions) {
   registerFilesRoutes(app, deps);
   registerInvitationsAndAdminRoutes(app, deps);
   registerHrmAndPayrollRoutes(app, deps);
+  registerHrRoutes(app, deps);
+  registerHrDirectorRoutes(app, deps);
+  registerLot4Routes(app, deps);
 
   return app;
 }
