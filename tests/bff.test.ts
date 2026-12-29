@@ -358,6 +358,56 @@ describe('mobile-bff server contract tests', () => {
     await app.close();
   });
 
+  it('never shows a held function as vacant when its role lookup fails', async () => {
+    const store = new MemorySessionStore();
+    const { tokens } = await store.createSession({
+      ksmAccessToken: 'ksm-adm',
+      ksmRefreshToken: 'rt-adm',
+      ksmExpiresAt: Math.floor(Date.now() / 1000) + 900,
+      user: {
+        userId: 'u-adm',
+        actorId: 'a-adm',
+        tenantId: 't-1',
+        email: 'admin@sotracam.cm',
+        fullName: 'Super Admin',
+        permissions: ['administration:roles:read'],
+        roles: ['SUPER_ADMIN'],
+      },
+      workspace: { tenantId: 't-1', organizationId: 'org-1' },
+      forcePasswordChange: false,
+    });
+    let lookups = 0;
+    let broken = 1;
+    const fetchMock: typeof fetch = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/administration/roles')) {
+        return jsonResponse({ data: [{ id: 'r-hr', code: 'HR_ADMIN', name: 'Admin RH', scopeType: 'ORGANIZATION', permissions: [] }] });
+      }
+      if (url.endsWith('/api/administration/users')) {
+        return jsonResponse({ data: [{ id: 'u-2', username: 'clarisse', email: 'c@s.cm', status: 'ACTIVE' }] });
+      }
+      if (url.endsWith('/api/administration/users/u-2/roles')) {
+        lookups += 1;
+        if (lookups <= broken) throw new TypeError('fetch failed');
+        return jsonResponse({ data: [{ id: 'assign-1', roleId: 'r-hr' }] });
+      }
+      return jsonResponse({ data: [] });
+    });
+    const app = buildMobileBffApp({ env: testEnv(), store, fetchImpl: fetchMock, enableLogger: false });
+    const get = () => app.inject({ method: 'GET', url: '/api/admin/role-assignments', headers: { authorization: `Bearer ${tokens.accessToken}` } });
+
+    // One failure: retried, the holder is still there.
+    const recovered = await get();
+    expect(recovered.statusCode).toBe(200);
+    expect(recovered.json().data.functions[0].holders).toHaveLength(1);
+
+    // Persistent failure: an error, not an empty holder list.
+    lookups = 0;
+    broken = 100;
+    expect((await get()).statusCode).toBeGreaterThanOrEqual(500);
+    await app.close();
+  });
+
   it('reports an unreachable backend instead of an internal error', async () => {
     const app = buildMobileBffApp({
       env: testEnv(),

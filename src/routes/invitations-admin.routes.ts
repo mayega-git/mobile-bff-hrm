@@ -56,6 +56,13 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
     return apiOk(data);
   });
 
+  // Role lookups are one call per account. A silently dropped failure would show a
+  // held function as vacant (and let it be assigned twice): retry once, then fail.
+  const userRoles = (userId: string, session: Parameters<typeof deps.ksm.call>[2]) => {
+    const read = () => deps.ksm.call<UserAssignment[]>(`/api/administration/users/${userId}/roles`, {}, session);
+    return read().catch(read);
+  };
+
   app.get('/api/agencies', async (request, reply) => {
     const session = await authenticateRequest(request, reply, deps);
     if (!session) return;
@@ -267,9 +274,7 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
 
     await Promise.all(
       users.map(async (u) => {
-        const assigns = await deps.ksm
-          .call<UserAssignment[]>(`/api/administration/users/${u.id}/roles`, {}, session)
-          .catch(() => []);
+        const assigns = await userRoles(u.id, session);
         const fns = assigns
           .map((a) => mgmtRoles.get(a.roleId))
           .filter((r): r is AdminRole => Boolean(r))
@@ -299,9 +304,7 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
     const userAssignments = await Promise.all(
       users.map(async (u) => ({
         user: u,
-        assignments: await deps.ksm
-          .call<UserAssignment[]>(`/api/administration/users/${u.id}/roles`, {}, session)
-          .catch(() => []),
+        assignments: await userRoles(u.id, session),
       })),
     );
     const functions = roles
@@ -376,9 +379,7 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
 
     const single = isExclusiveFunctionCode(role.code);
     for (const u of users) {
-      const assigns = await deps.ksm
-        .call<UserAssignment[]>(`/api/administration/users/${u.id}/roles`, {}, session)
-        .catch(() => []);
+      const assigns = await userRoles(u.id, session);
       for (const a of assigns) {
         if (a.roleId !== body.roleId) continue;
         const shouldRevoke = single ? u.id !== body.userId : u.id === body.revokeUserId;
