@@ -15,11 +15,32 @@ type KsmUserOrg = {
   tenantId: string;
   organizationName?: string;
   organizationCode?: string;
+  // Name fields actually returned by KSM (UserOrganizationAccessResponse).
+  displayName?: string;
+  longName?: string;
+  shortName?: string;
+  legalName?: string;
   agencyId?: string;
   agencyName?: string;
   roleCodes?: string[];
   authorities?: string[];
 };
+
+function orgLabel(o: KsmUserOrg | undefined): string | undefined {
+  return (
+    o?.organizationName ?? o?.displayName ?? o?.longName ?? o?.shortName ?? o?.legalName ?? o?.organizationCode
+  );
+}
+
+// The chooser only offers the actor's organisations, named. A context without organisation is a
+// bare tenant: dropped, unless it is all the account has (tenant-level accounts must still log in).
+function chooserContexts(contexts: KsmDiscoveredContext[]): KsmDiscoveredContext[] {
+  const withOrgs = contexts.filter((c) => c.organizations.length > 0);
+  return (withOrgs.length > 0 ? withOrgs : contexts).map((c) => ({
+    ...c,
+    organizations: c.organizations.map((o) => ({ ...o, organizationName: orgLabel(o) })),
+  }));
+}
 
 type KsmDiscoveredContext = {
   contextId: string;
@@ -54,6 +75,8 @@ type KsmLoginPayload = {
 type KsmContextualLogin = {
   selectedTenantId: string;
   selectedOrganizationId?: string | null;
+  /** Chosen on the portal. */
+  selectedAgencyId?: string | null;
   session: KsmLoginPayload;
 };
 
@@ -87,7 +110,14 @@ export async function finalizeSession(
   const tenantId = contextual.selectedTenantId || login.tenantId;
   const permissions = login.authorities ?? [];
 
-  let orgId = contextual.selectedOrganizationId ?? opts.clientOrgId ?? login.organizations?.[0]?.organizationId;
+  // Same rule as the web (pickPrimaryOrganization): the chosen organisation, else the first one of the
+  // chosen space. Another organisation of the profile never lends its name or its roles.
+  const chosenId = contextual.selectedOrganizationId ?? opts.clientOrgId;
+  const profile = (login.organizations ?? []) as (NonNullable<typeof login.organizations>[number] & { tenantId?: string })[];
+  let orgId =
+    chosenId ??
+    profile.find((o) => !o.tenantId || !contextual.selectedTenantId || o.tenantId === contextual.selectedTenantId)
+      ?.organizationId;
   if (!orgId && opts.origin === 'login') {
     const match = permissions.map((p) => /#ORGANIZATION:([0-9a-f-]{36})/i.exec(p)?.[1]).find(Boolean);
     if (match) orgId = match;
@@ -118,6 +148,20 @@ export async function finalizeSession(
     rolePermissions = roles.filter((role) => wanted.includes(role.code)).flatMap((role) => role.permissions ?? []);
   }
 
+  // Chosen organisation absent from the profile: its name comes from the catalogue.
+  let organizationName = orgLabel(orgMeta);
+  if (orgId && !orgMeta) {
+    const catalogue = await deps.ksm
+      .call<KsmUserOrg[]>('/api/organizations', {
+        headers: { Authorization: `Bearer ${login.accessToken}`, 'X-Tenant-Id': tenantId },
+      })
+      .catch(() => [] as KsmUserOrg[]);
+    const own = Array.isArray(catalogue)
+      ? catalogue.find((o) => (o as { id?: string }).id === orgId || o.organizationId === orgId)
+      : undefined;
+    organizationName = orgLabel(own);
+  }
+
   const { session, tokens } = await deps.store.createSession(
     {
       ksmAccessToken: login.accessToken,
@@ -136,9 +180,10 @@ export async function finalizeSession(
         ? {
             tenantId,
             organizationId: orgId,
-            organizationName: orgMeta?.organizationName ?? orgMeta?.organizationCode,
-            agencyId: orgMeta?.agencyId,
-            agencyName: orgMeta?.agencyName,
+            organizationName,
+            agencyId: contextual.selectedAgencyId ?? orgMeta?.agencyId,
+            agencyName:
+              !contextual.selectedAgencyId || contextual.selectedAgencyId === orgMeta?.agencyId ? orgMeta?.agencyName : undefined,
           }
         : undefined,
       forcePasswordChange: Boolean(login.forcePasswordChange),
@@ -194,16 +239,17 @@ export function registerAuthRoutes(app: FastifyInstance, deps: BffDeps) {
       return reply.status(403).send(apiFail(403, 'NO_ACCESSIBLE_CONTEXT', 'No accessible workspace found.'));
     }
 
-    const totalChoices = discovery.contexts.reduce((sum, c) => sum + Math.max(1, c.organizations.length), 0);
-    if (discovery.contexts.length > 1 || totalChoices > 1) {
+    const contexts = chooserContexts(discovery.contexts);
+    const totalChoices = contexts.reduce((sum, c) => sum + Math.max(1, c.organizations.length), 0);
+    if (contexts.length > 1 || totalChoices > 1) {
       return apiOk({
         step: 'select_context' as const,
         selectionToken: discovery.selectionToken,
-        contexts: discovery.contexts,
+        contexts,
       });
     }
 
-    const ctx = discovery.contexts[0]!;
+    const ctx = contexts[0]!;
     const selected = await deps.ksm.call<KsmContextualLogin | KsmMfaChallenge>(
       '/api/auth/select-context',
       {

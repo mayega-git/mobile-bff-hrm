@@ -122,6 +122,7 @@ export function registerSsoRoutes(app: FastifyInstance, deps: BffDeps) {
         {
           selectedTenantId: tokens.tenantId,
           selectedOrganizationId: tokens.organizationId,
+          selectedAgencyId: tokens.agencyId,
           session: {
             ...profile,
             accessToken: tokens.accessToken,

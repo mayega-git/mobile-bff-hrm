@@ -398,3 +398,44 @@ describe('mobile-bff server contract tests', () => {
     await app.close();
   });
 });
+
+describe('login organisation chooser', () => {
+  it('lists only the actor organisations, named, and drops tenant-only contexts', async () => {
+    const fetchMock: typeof fetch = vi.fn(async (input) => {
+      if (String(input).endsWith('/api/auth/discover-contexts')) {
+        return jsonResponse({
+          data: {
+            selectionToken: 'sel-tok-2',
+            expiresInSeconds: 300,
+            contexts: [
+              { contextId: 'ctx-t1', tenantId: 'tenant-1', userId: 'u', actorId: 'a', organizations: [] },
+              {
+                contextId: 'ctx-o',
+                tenantId: 'tenant-2',
+                userId: 'u',
+                actorId: 'a',
+                organizations: [
+                  { organizationId: 'org-1', tenantId: 'tenant-2', displayName: 'Sotracam SA' },
+                  { organizationId: 'org-2', tenantId: 'tenant-2', longName: 'Filiale Nord', organizationCode: 'FN' },
+                ],
+              },
+              { contextId: 'ctx-t2', tenantId: 'tenant-3', userId: 'u', actorId: 'a', organizations: [] },
+            ],
+          },
+        });
+      }
+      return jsonResponse({ data: [] });
+    });
+    const app = buildMobileBffApp({ env: testEnv(), store: new MemorySessionStore(), fetchImpl: fetchMock, enableLogger: false });
+
+    const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'a@b.cm', password: 'x' } });
+    const data = res.json().data;
+    expect(data.step).toBe('select_context');
+    expect(data.contexts).toHaveLength(1);
+    expect(data.contexts[0].organizations.map((o: { organizationName?: string }) => o.organizationName)).toEqual([
+      'Sotracam SA',
+      'Filiale Nord',
+    ]);
+    await app.close();
+  });
+});

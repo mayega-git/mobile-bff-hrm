@@ -39,6 +39,7 @@ const RULES: readonly Rule[] = [
   write('POST', '/api/hrm/loans/mine', undefined, () => `${HRM}/loan-advances/mine`, { statusCode: 201 }),
   write('POST', '/api/hrm/medical/mine', undefined, () => `${HRM}/medical/me/certificates`, { statusCode: 201 }),
   write('POST', '/api/hrm/trainings/requests/:id/cancel', 'hrm:training:request', (p) => `${HRM}/trainings/requests/${enc(p.id!)}/cancel`, { upstreamMethod: 'PUT' }),
+  write('PUT', '/api/hrm/profile/me/photo', undefined, () => `${HRM}/employees/me/photo`),
   write('PUT', '/api/hrm/profile/me/personal-info', undefined, () => `${HRM}/employees/me/personal-info`),
   write('POST', '/api/hrm/profile/me/emergency-contacts', undefined, () => `${HRM}/employees/me/emergency-contacts`, { statusCode: 201 }),
   write('PATCH', '/api/hrm/profile/me/emergency-contacts/:id', undefined, (p) => `${HRM}/employees/me/emergency-contacts/${enc(p.id!)}`),

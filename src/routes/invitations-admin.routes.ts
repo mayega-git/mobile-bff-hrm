@@ -64,6 +64,31 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
     return apiOk(await deps.ksm.call(`/api/organizations/${orgId}/agencies`, {}, session));
   });
 
+  // Same rules as the web routes /api/admin/employees/requests.
+  app.get('/api/hrm/invitation-requests', async (request, reply) => {
+    const session = await requirePermission(request, reply, deps, [
+      'hrm:employee:create',
+      'hrm:recruitment:create',
+      'hrm:employee:read',
+      'tenant:admin',
+    ]);
+    if (!session) return;
+    return apiOk(await deps.ksm.call('/api/v1/hrm/employee-invitation-requests', {}, session));
+  });
+
+  app.delete('/api/hrm/invitation-requests/:requestId', async (request, reply) => {
+    const session = await requirePermission(request, reply, deps, ['hrm:employee:create', 'hrm:recruitment:create', 'tenant:admin']);
+    if (!session) return;
+    const path = `/api/v1/hrm/employee-invitation-requests/${encodeURIComponent((request.params as { requestId: string }).requestId)}`;
+    const existing = await deps.ksm.call<{ requestedByUserId?: string }>(path, {}, session);
+    if (existing.requestedByUserId !== session.user.userId && !(session.user.permissions ?? []).includes('tenant:admin')) {
+      return reply
+        .status(403)
+        .send(apiFail(403, 'FORBIDDEN', 'Seul le demandeur ou un administrateur peut annuler cette demande.'));
+    }
+    return apiOk(await deps.ksm.call(path, { method: 'DELETE' }, session));
+  });
+
   app.get('/api/organization/services', async (request, reply) => {
     const session = await requirePermission(request, reply, deps, 'hrm:payroll:read');
     if (!session) return;
@@ -109,6 +134,7 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
     const req = await deps.ksm.call<{
       id: string;
       agencyId: string | null;
+      managerId?: string | null;
       email: string;
       firstName: string | null;
       lastName: string | null;
@@ -138,6 +164,7 @@ export function registerInvitationsAndAdminRoutes(app: FastifyInstance, deps: Bf
       {
         requestId: req.id,
         agencyId: req.agencyId,
+        managerId: req.managerId ?? undefined,
         email: req.email,
         firstName: req.firstName ?? '',
         lastName: req.lastName ?? '',

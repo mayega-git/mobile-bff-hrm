@@ -55,7 +55,8 @@ export class KsmClient {
     const url = `${baseUrl}${cleanPath}`;
 
     const headers: Record<string, string> = {
-      Accept: 'application/json',
+      // A binary answer (PDF, uploaded file) is not negotiable as JSON: KSM would reply 406.
+      Accept: options.raw ? '*/*' : 'application/json',
       'X-Client-Id': this.env.KSM_CLIENT_ID,
       'X-Api-Key': this.env.KSM_API_KEY,
       'X-Request-Id': requestId,

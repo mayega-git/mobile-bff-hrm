@@ -11,7 +11,7 @@ function build(sso = true, redirect = 'http://localhost:4000/auth/callback', ext
   const fetchImpl = vi.fn(async (input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.endsWith('/oauth2/token')) {
-      return json({ access_token: jwt, refresh_token: 'r1', tenant_id: 't1', organization_id: 'o1', expires_in: 900 });
+      return json({ access_token: jwt, refresh_token: 'r1', tenant_id: 't1', organization_id: 'o1', agency_id: 'ag1', expires_in: 900 });
     }
     return json({ success: true, data: { id: 'u1', actorId: 'a1', email: 'a@b.c', username: 'a', tenantId: 't1' } });
   });
@@ -59,6 +59,8 @@ describe('portal login for the mobile app', () => {
     const first = await exchange(secret);
     expect(first.json().data.user.email).toBe('a@b.c');
     expect(first.json().data.accessToken).toBeTruthy();
+    // The agency chosen on the portal is the agency of the session, as on the web.
+    expect(first.json().data.workspace).toMatchObject({ organizationId: 'o1', agencyId: 'ag1' });
     expect((await exchange(secret)).statusCode).toBe(401);
     await app.close();
   });

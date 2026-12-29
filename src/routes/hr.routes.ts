@@ -223,20 +223,26 @@ export function registerHrRoutes(app: FastifyInstance, deps: BffDeps) {
     });
   }
 
-  // Server-rendered PDF: relayed as bytes, not wrapped in the JSON envelope.
-  app.get('/api/hrm/medical/visits/:id/fitness-certificate', async (request, reply) => {
-    const session = await requirePermission(request, reply, deps, 'hrm:medical:read');
-    if (!session) return;
-    const { id } = request.params as { id: string };
-    const upstream = await deps.ksm.call<Response>(
-      `${HRM}/medical/visits/${enc(id)}/fitness-certificate`,
-      { method: 'GET', raw: true },
-      session,
-    );
-    if (!upstream.ok) {
-      return reply.status(upstream.status).send(apiFail(upstream.status, 'FILE_FETCH_FAILED', `Upstream ${upstream.status}`));
-    }
-    reply.header('content-type', upstream.headers.get('content-type') ?? 'application/pdf');
-    return reply.send(Buffer.from(await upstream.arrayBuffer()));
-  });
+  // Server-rendered PDFs: relayed as bytes, not wrapped in the JSON envelope.
+  const relayPdf = (route: string, upstreamPath: (params: { id?: string }, query: { year?: string }) => string) =>
+    app.get(route, async (request, reply) => {
+      const session = await requirePermission(request, reply, deps, 'hrm:medical:read');
+      if (!session) return;
+      const upstream = await deps.ksm.call<Response>(
+        upstreamPath(request.params as { id?: string }, request.query as { year?: string }),
+        { method: 'GET', raw: true },
+        session,
+      );
+      if (!upstream.ok) {
+        return reply.status(upstream.status).send(apiFail(upstream.status, 'FILE_FETCH_FAILED', `Upstream ${upstream.status}`));
+      }
+      reply.header('content-type', upstream.headers.get('content-type') ?? 'application/pdf');
+      return reply.send(Buffer.from(await upstream.arrayBuffer()));
+    });
+
+  relayPdf('/api/hrm/medical/visits/:id/fitness-certificate', (p) => `${HRM}/medical/visits/${enc(p.id!)}/fitness-certificate`);
+  relayPdf(
+    '/api/hrm/medical/activity-report',
+    (_p, q) => `${HRM}/medical/activity-report?year=${enc(q.year ?? String(new Date().getFullYear()))}`,
+  );
 }

@@ -1,3 +1,4 @@
+import { findMyEmployee } from './lot4-common.js';
 import { orgPath, registerReadRoutes } from './read.routes.js';
 import type { FastifyInstance } from 'fastify';
 
@@ -325,12 +326,6 @@ const PROXY_RULES: readonly ProxyRule[] = [
     statusCode: 201,
   },
   {
-    method: 'GET',
-    bffPath: '/api/hrm/medical/activity-report',
-    upstreamPath: (_p, qs) => withQuery('/api/v1/hrm/medical/activity-report', qs),
-    permissions: 'hrm:medical:read',
-  },
-  {
     method: 'POST',
     bffPath: '/api/hrm/payroll',
     upstreamPath: () => '/api/v1/payroll/runs',
@@ -424,13 +419,34 @@ export function registerHrmAndPayrollRoutes(app: FastifyInstance, deps: BffDeps)
     });
   });
 
+  // The backend has no notification route: the web counts them from three registers, so do we.
   app.get('/api/hrm/notifications', async (request, reply) => {
     const session = await authenticateRequest(request, reply, deps);
     if (!session) return;
-    return apiOk(await deps.ksm.call('/api/v1/hrm/notifications', {}, session).catch(() => ({
-      total: 0,
-      buckets: { pendingAcceptance: 0, declined: 0, expensesToApprove: 0 },
-    })));
+    const owned = new Set(session.user.permissions ?? []);
+    const rows = async (permission: string, path: () => Promise<string | null>) => {
+      if (!owned.has(permission)) return [] as { status?: string }[];
+      try {
+        const target = await path();
+        return target ? ((await deps.ksm.call<{ status?: string }[]>(target, {}, session)) ?? []) : [];
+      } catch {
+        return [];
+      }
+    };
+    const [mine, declined, expenses] = await Promise.all([
+      rows('hrm:mission:accept', async () => {
+        const me = await findMyEmployee(deps, session);
+        return me ? `/api/v1/hrm/mission-orders?employeeId=${encodeURIComponent(me.id)}` : null;
+      }),
+      rows('hrm:mission:manage', async () => orgPath('/api/v1/hrm/mission-orders/declined', session)),
+      rows('hrm:expense:manage', async () => orgPath('/api/v1/hrm/expenses', session, { status: 'SUBMITTED' })),
+    ]);
+    const buckets = {
+      pendingAcceptance: mine.filter((o) => o.status === 'PENDING_ACCEPTANCE').length,
+      declined: declined.length,
+      expensesToApprove: expenses.length,
+    };
+    return apiOk({ total: buckets.pendingAcceptance + buckets.declined + buckets.expensesToApprove, buckets });
   });
 
   app.get('/api/hrm/payroll/dashboard', async (request, reply) => {

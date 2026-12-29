@@ -1,6 +1,7 @@
 import type { KsmClient, KsmSessionContext } from '../ksm/client.js';
 import { BffHttpError } from '../lib/errors.js';
-import { ALLOWED_INVITE_BUSINESS_ROLES } from '../lib/roles.js';
+import { ALLOWED_INVITE_BUSINESS_ROLES, normalizeRoleCode } from '../lib/roles.js';
+import { listRoles, resolveEmployeeRoleId } from './employee-role.js';
 
 export type EmployeeInviteInput = {
   requestId?: string;
@@ -170,12 +171,13 @@ export async function executeValidatedEmployeeInvite(
     });
   }
 
+  const employeeRoleId = await resolveEmployeeRoleId(ksm, session);
   const membership = await ksm.call<OrganizationMembership>(
     `/api/employees/invite?organizationId=${encodeURIComponent(organizationId)}`,
     {
       method: 'POST',
       idempotencyKey,
-      body: { email: input.email.trim(), matricule: input.matricule?.trim() || null },
+      body: { email: input.email.trim(), roleId: employeeRoleId, matricule: input.matricule?.trim() || null },
     },
     session,
   );
@@ -195,7 +197,7 @@ export async function executeValidatedEmployeeInvite(
   try {
     const sequences = await ksm
       .call<Array<{ documentType: string }>>(
-        `/api/v1/hrm/document-sequences?organizationId=${encodeURIComponent(organizationId)}`,
+        `/api/settings/document-sequences?organizationId=${encodeURIComponent(organizationId)}`,
         {},
         session,
       )
@@ -203,7 +205,7 @@ export async function executeValidatedEmployeeInvite(
     if (!sequences.some((s) => s.documentType === 'HRM_MATRICULE')) {
       await ksm
         .call(
-          '/api/v1/hrm/document-sequences',
+          '/api/settings/document-sequences',
           {
             method: 'POST',
             body: {
@@ -225,8 +227,11 @@ export async function executeValidatedEmployeeInvite(
       '/api/v1/hrm/employees',
       {
         method: 'POST',
+        // The agency of the invitation request, otherwise the one of the session.
+        agencyId: input.agencyId || undefined,
         body: {
           actorId: membership.actorId,
+          ...(input.managerId?.trim() ? { managerId: input.managerId.trim() } : {}),
           numCnps: cnpsNumber,
           categorie: input.categorie,
           echelon: input.echelon?.trim() || undefined,
@@ -258,40 +263,60 @@ export async function executeValidatedEmployeeInvite(
     throw cause;
   }
 
-  let rolesAssigned = 0;
-  if (membership.userId) {
+  // Secondary details, best effort once the record exists.
+  try {
+    await ksm.call(
+      `/api/v1/hrm/employees/${employee.id}/personal-info`,
+      {
+        method: 'PUT',
+        body: {
+          situationMatrimoniale: input.situationMatrimoniale,
+          telephoneDomicile: input.phoneNumber,
+          emailPersonnel: input.email,
+        },
+      },
+      session,
+    );
+  } catch (cause) {
+    warnings.push(`Profil personnel non enregistré : ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+  for (const dependent of input.dependents ?? []) {
     try {
-      const roles = await ksm.call<Array<{ id: string; code: string }>>(
-        '/api/administration/roles',
-        {},
-        session,
-      );
-      const roleCodesToAssign = normalizedRole ? ['EMPLOYEE', normalizedRole] : ['EMPLOYEE'];
-      for (const roleCode of roleCodesToAssign) {
-        const role = roles.find((r) => r.code === roleCode);
-        if (!role) {
-          warnings.push(`Rôle ${roleCode} introuvable dans l organisation.`);
-          continue;
-        }
-        await ksm.call(
-          `/api/administration/users/${membership.userId}/roles`,
-          {
-            method: 'POST',
-            body: {
-              roleId: role.id,
-              scope: `ORGANIZATION:${organizationId}`,
-              scopeType: 'ORGANIZATION',
-              scopeId: organizationId,
-            },
-          },
-          session,
-        );
-        rolesAssigned += 1;
-      }
+      await ksm.call(`/api/v1/hrm/employees/${employee.id}/dependents`, { method: 'POST', body: dependent }, session);
     } catch (cause) {
-      warnings.push(
-        `Attribution des rôles incomplete : ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
+      warnings.push(`Ayant droit "${dependent.prenom}" non ajouté : ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  }
+
+  // The invitation carries one role only (EMPLOYEE): the business function is assigned when the
+  // account is already known, otherwise it has to be done once the invitation is accepted.
+  if (normalizedRole) {
+    const later = `Fonction ${normalizedRole} à attribuer après l’acceptation de l’invitation.`;
+    if (!membership.userId) {
+      warnings.push(later);
+    } else {
+      try {
+        const role = (await listRoles(ksm, session)).find((r) => normalizeRoleCode(r.code) === normalizedRole);
+        if (!role) {
+          warnings.push(`Rôle ${normalizedRole} introuvable dans l’organisation.`);
+        } else {
+          await ksm.call(
+            `/api/administration/users/${membership.userId}/roles`,
+            {
+              method: 'POST',
+              body: {
+                roleId: role.id,
+                scope: `ORGANIZATION:${organizationId}`,
+                scopeType: 'ORGANIZATION',
+                scopeId: organizationId,
+              },
+            },
+            session,
+          );
+        }
+      } catch {
+        warnings.push(later);
+      }
     }
   }
 
@@ -303,7 +328,7 @@ export async function executeValidatedEmployeeInvite(
     matricule: employee.matricule,
     invitationStatus: membership.status,
     employee,
-    rolesAssigned,
+    invitationRoleId: employeeRoleId,
     warnings,
   };
 }
