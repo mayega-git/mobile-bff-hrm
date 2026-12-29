@@ -99,7 +99,7 @@ export class KsmClient {
       throw new BffHttpError({
         status: 502,
         errorCode: 'UPSTREAM_UNREACHABLE',
-        message: 'Le serveur métier est injoignable depuis le BFF. Vérifiez le réseau du PC.',
+        message: 'Le service est momentanément indisponible. Réessayez dans un instant.',
       });
     }
     if (options.raw) {
@@ -114,7 +114,7 @@ export class KsmClient {
         `HTTP_${res.status}`;
       const message =
         (typeof payload?.message === 'string' && payload.message) ||
-        `KSM request failed (${res.status})`;
+        'Une erreur inattendue est survenue. Réessayez ou contactez le support.';
       throw new BffHttpError({
         status: res.status,
         errorCode: code,
