@@ -438,4 +438,45 @@ describe('login organisation chooser', () => {
     ]);
     await app.close();
   });
+
+  it('names the signed-in person from their actor record, as the web does', async () => {
+    const fetchMock: typeof fetch = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/actors/me')) return jsonResponse({ data: { name: 'Jean Dupont' } });
+      if (url.endsWith('/api/auth/discover-contexts')) {
+        return jsonResponse({
+          data: {
+            selectionToken: 'sel-tok-3',
+            expiresInSeconds: 300,
+            contexts: [{ contextId: 'ctx-1', tenantId: 'tenant-1', userId: 'u-1', actorId: 'actor-1', organizations: [{ organizationId: 'org-1', tenantId: 'tenant-1' }] }],
+          },
+        });
+      }
+      if (url.endsWith('/api/auth/select-context')) {
+        return jsonResponse({
+          data: {
+            selectedTenantId: 'tenant-1',
+            session: {
+              id: 'u-1',
+              tenantId: 'tenant-1',
+              actorId: 'actor-1',
+              username: 'employee',
+              email: 'employee@test.cm',
+              accessToken: 'header.' + Buffer.from(JSON.stringify({ tid: 'tenant-1' })).toString('base64url') + '.sig',
+              refreshToken: 'ksm-rt-1',
+              expiresInSeconds: 900,
+              roleCodes: ['EMPLOYEE#ORGANIZATION:org-1'],
+            },
+          },
+        });
+      }
+      return jsonResponse({ data: [] });
+    });
+    const app = buildMobileBffApp({ env: testEnv(), store: new MemorySessionStore(), fetchImpl: fetchMock, enableLogger: false });
+
+    const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'employee', password: 'Secret!' } });
+
+    expect({ status: res.statusCode, user: res.json().data?.user, error: res.json().errorCode }).toMatchObject({ status: 200, user: { firstName: 'Jean', fullName: 'Jean Dupont' } });
+    await app.close();
+  });
 });

@@ -101,6 +101,22 @@ function readJwtClaims(token: string): Record<string, unknown> {
   }
 }
 
+const capitalize = (part: string) => part.charAt(0).toUpperCase() + part.slice(1);
+
+/** Same naming as the web: the person's actor record, else a name derived from the login. */
+async function displayName(
+  deps: BffDeps,
+  login: { username?: string; email?: string },
+  headers: Record<string, string>,
+): Promise<{ firstName?: string; fullName: string }> {
+  const actor = await deps.ksm.call<{ name?: string }>('/api/actors/me', { headers }).catch(() => undefined);
+  const name = actor?.name?.trim();
+  if (name) return { firstName: name.split(/\s+/)[0], fullName: name };
+  if (login.username && /\s/.test(login.username)) return { fullName: login.username };
+  const local = login.email?.split('@')[0];
+  return { fullName: local ? local.split(/[._-]/).map(capitalize).join(' ') : (login.username ?? 'User') };
+}
+
 export async function finalizeSession(
   contextual: KsmContextualLogin,
   deps: BffDeps,
@@ -162,6 +178,12 @@ export async function finalizeSession(
     organizationName = orgLabel(own);
   }
 
+  const name = await displayName(deps, login, {
+    Authorization: `Bearer ${login.accessToken}`,
+    'X-Tenant-Id': tenantId,
+    ...(orgId ? { 'X-Organization-Id': orgId } : {}),
+  });
+
   const { session, tokens } = await deps.store.createSession(
     {
       ksmAccessToken: login.accessToken,
@@ -172,7 +194,7 @@ export async function finalizeSession(
         actorId: login.actorId,
         tenantId,
         email: login.email,
-        fullName: login.username || login.email,
+        ...name,
         permissions: readOnlyPermissions(roleCodes, permissions, rolePermissions),
         roles: roleCodes,
       },
