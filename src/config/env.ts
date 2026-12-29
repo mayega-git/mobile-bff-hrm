@@ -24,10 +24,13 @@ const envSchema = z.object({
 
 export type BffEnv = z.infer<typeof envSchema>;
 
+const PORTAL = { url: 'https://auth-dev.yowyob.com', redirect: 'https://hrm.yowyob.com/hrm-api/auth/callback' };
+
 export function parseBffEnv(raw: Record<string, string | undefined>): BffEnv {
   // Les noms KERNEL_* de la plateforme priment ; KSM_* reste lu (le .env du serveur les utilise).
   // L'identifiant et la cle forment une paire : ils viennent toujours du meme jeu de noms.
   const platformKey = Boolean(raw.KERNEL_API_KEY);
+  const production = raw.NODE_ENV === 'production';
   const parsed = envSchema.safeParse({
     NODE_ENV: raw.NODE_ENV || undefined,
     HOST: raw.HOST || undefined,
@@ -42,8 +45,9 @@ export function parseBffEnv(raw: Record<string, string | undefined>): BffEnv {
     SESSION_SECRET: raw.SESSION_SECRET,
     ACCESS_TOKEN_TTL_SECONDS: raw.ACCESS_TOKEN_TTL_SECONDS || undefined,
     REFRESH_TOKEN_TTL_SECONDS: raw.REFRESH_TOKEN_TTL_SECONDS || undefined,
-    YOWAUTH_URL: raw.YOWAUTH_URL || undefined,
-    YOWAUTH_REDIRECT_URI: raw.YOWAUTH_REDIRECT_URI || undefined,
+    // A production server must offer the portal even when its .env says nothing or leaves them empty.
+    YOWAUTH_URL: raw.YOWAUTH_URL || (production ? PORTAL.url : undefined),
+    YOWAUTH_REDIRECT_URI: raw.YOWAUTH_REDIRECT_URI || (production ? PORTAL.redirect : undefined),
     SSO_ALLOW_EXPO_GO: raw.SSO_ALLOW_EXPO_GO || undefined,
     LOG_LEVEL: raw.LOG_LEVEL || undefined,
   });

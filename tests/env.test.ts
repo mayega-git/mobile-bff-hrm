@@ -31,3 +31,16 @@ describe('kernel variables', () => {
     expect(() => kernelOf({ ...ksm, KERNEL_API_KEY: 'plat-key' })).toThrow('KSM_CLIENT_ID');
   });
 });
+
+describe('portal addresses', () => {
+  const base = { KSM_BASE_URL: 'http://ksm.test', KSM_CLIENT_ID: 'id', KSM_API_KEY: 'key', SESSION_SECRET: 'x'.repeat(40) };
+
+  it('offers the portal in production even with empty variables', () => {
+    const env = parseBffEnv({ ...base, NODE_ENV: 'production', YOWAUTH_URL: '', YOWAUTH_REDIRECT_URI: '' });
+    expect([env.YOWAUTH_URL, env.YOWAUTH_REDIRECT_URI]).toEqual(['https://auth-dev.yowyob.com', 'https://hrm.yowyob.com/hrm-api/auth/callback']);
+  });
+
+  it('stays off outside production unless configured', () => {
+    expect(parseBffEnv(base).YOWAUTH_URL).toBeUndefined();
+  });
+});
